@@ -1,0 +1,2 @@
+# Packaged as the imgproc-pillow-layer Lambda Layer (python3.12, x86_64)
+pillow

@@ -1,0 +1,160 @@
+{
+    "Comment": "imgproc - image processing pipeline: validate -> resize -> watermark -> store metadata",
+    "QueryLanguage": "JSONPath",
+    "StartAt": "Validate",
+    "States": {
+        "Validate": {
+            "Type": "Task",
+            "Resource": "arn:aws:states:::lambda:invoke",
+            "Parameters": {
+                "FunctionName": "arn:aws:lambda:us-east-1:<ACCOUNT_ID>:function:imgproc-validate-fn",
+                "Payload.$": "$"
+            },
+            "OutputPath": "$.Payload",
+            "Retry": [
+                {
+                    "ErrorEquals": [
+                        "Lambda.ServiceException",
+                        "Lambda.AWSLambdaException",
+                        "Lambda.SdkClientException",
+                        "Lambda.TooManyRequestsException"
+                    ],
+                    "IntervalSeconds": 2,
+                    "MaxAttempts": 3,
+                    "BackoffRate": 2
+                }
+            ],
+            "Catch": [
+                {
+                    "ErrorEquals": [
+                        "States.ALL"
+                    ],
+                    "ResultPath": "$.error",
+                    "Next": "NotifyFailure"
+                }
+            ],
+            "Next": "Resize"
+        },
+        "Resize": {
+            "Type": "Task",
+            "Resource": "arn:aws:states:::lambda:invoke",
+            "Parameters": {
+                "FunctionName": "arn:aws:lambda:us-east-1:<ACCOUNT_ID>:function:imgproc-resize-fn",
+                "Payload.$": "$"
+            },
+            "OutputPath": "$.Payload",
+            "Retry": [
+                {
+                    "ErrorEquals": [
+                        "Lambda.ServiceException",
+                        "Lambda.AWSLambdaException",
+                        "Lambda.SdkClientException",
+                        "Lambda.TooManyRequestsException"
+                    ],
+                    "IntervalSeconds": 2,
+                    "MaxAttempts": 3,
+                    "BackoffRate": 2
+                }
+            ],
+            "Catch": [
+                {
+                    "ErrorEquals": [
+                        "States.ALL"
+                    ],
+                    "ResultPath": "$.error",
+                    "Next": "NotifyFailure"
+                }
+            ],
+            "Next": "Watermark"
+        },
+        "Watermark": {
+            "Type": "Task",
+            "Resource": "arn:aws:states:::lambda:invoke",
+            "Parameters": {
+                "FunctionName": "arn:aws:lambda:us-east-1:<ACCOUNT_ID>:function:imgproc-watermark-fn",
+                "Payload.$": "$"
+            },
+            "OutputPath": "$.Payload",
+            "Retry": [
+                {
+                    "ErrorEquals": [
+                        "Lambda.ServiceException",
+                        "Lambda.AWSLambdaException",
+                        "Lambda.SdkClientException",
+                        "Lambda.TooManyRequestsException"
+                    ],
+                    "IntervalSeconds": 2,
+                    "MaxAttempts": 3,
+                    "BackoffRate": 2
+                }
+            ],
+            "Catch": [
+                {
+                    "ErrorEquals": [
+                        "States.ALL"
+                    ],
+                    "ResultPath": "$.error",
+                    "Next": "NotifyFailure"
+                }
+            ],
+            "Next": "StoreMetadata"
+        },
+        "StoreMetadata": {
+            "Type": "Task",
+            "Resource": "arn:aws:states:::lambda:invoke",
+            "Parameters": {
+                "FunctionName": "arn:aws:lambda:us-east-1:<ACCOUNT_ID>:function:imgproc-store-metadata-fn",
+                "Payload.$": "$"
+            },
+            "OutputPath": "$.Payload",
+            "Retry": [
+                {
+                    "ErrorEquals": [
+                        "Lambda.ServiceException",
+                        "Lambda.AWSLambdaException",
+                        "Lambda.SdkClientException",
+                        "Lambda.TooManyRequestsException"
+                    ],
+                    "IntervalSeconds": 2,
+                    "MaxAttempts": 3,
+                    "BackoffRate": 2
+                }
+            ],
+            "Catch": [
+                {
+                    "ErrorEquals": [
+                        "States.ALL"
+                    ],
+                    "ResultPath": "$.error",
+                    "Next": "NotifyFailure"
+                }
+            ],
+            "Next": "NotifySuccess"
+        },
+        "NotifySuccess": {
+            "Type": "Task",
+            "Resource": "arn:aws:states:::sns:publish",
+            "Parameters": {
+                "TopicArn": "arn:aws:sns:us-east-1:<ACCOUNT_ID>:imgproc-notifications",
+                "Subject": "imgproc: image processed successfully",
+                "Message.$": "States.Format('Image {} was processed successfully. Thumbnail: {} | Medium: {} | Watermarked: {}', $.originalKey, $.thumbnailKey, $.mediumKey, $.watermarkedKey)"
+            },
+            "End": true
+        },
+        "NotifyFailure": {
+            "Type": "Task",
+            "Resource": "arn:aws:states:::sns:publish",
+            "Parameters": {
+                "TopicArn": "arn:aws:sns:us-east-1:<ACCOUNT_ID>:imgproc-notifications",
+                "Subject": "imgproc: image processing FAILED",
+                "Message.$": "States.JsonToString($)"
+            },
+            "Next": "ProcessingFailed"
+        },
+        "ProcessingFailed": {
+            "Type": "Fail",
+            "Error": "ImageProcessingFailed",
+            "Cause": "A step in the pipeline failed. Check the execution history and the failure email."
+        }
+    }
+}
